@@ -31,6 +31,7 @@ exec > >(tee -a "$LOG") 2>&1
 [[ $EUID -eq 0 ]] && die "Run this as your normal user, not root. It will ask for your password with sudo."
 [[ -f /etc/arch-release ]] || die "This isn't Arch Linux."
 command -v sudo >/dev/null || die "sudo is missing. In archinstall, make your user a superuser (or run: pacman -S sudo)."
+for _ in $(seq 1 60); do ping -c1 -W2 archlinux.org >/dev/null 2>&1 && break; sleep 2; done
 ping -c1 -W3 archlinux.org >/dev/null 2>&1 || die "No internet. Plug in Ethernet (easiest), or connect Wi-Fi with: nmcli device wifi connect NAME password PASS"
 for de in plasma-desktop gnome-shell xfce4-session cinnamon; do
   if pacman -Qq "$de" >/dev/null 2>&1; then
@@ -60,7 +61,7 @@ cat <<INFO
 
 INFO
 if [[ $FIRSTBOOT == 1 ]]; then
-  echo "First start: setting up Capy OS automatically. Enter your password when asked."
+  echo "First start: setting up Capy OS automatically. This takes 10-20 minutes."
 else
   read -rp "Continue? [y/N] " yn; [[ ${yn,,} == y* ]] || exit 0
 fi
@@ -94,6 +95,12 @@ PKGS=(
   # boot screen
   plymouth
 )
+# virtual machines have no real graphics card: add software Vulkan for gamescope
+VIRT=$(systemd-detect-virt 2>/dev/null) || true
+if [[ -n $VIRT && $VIRT != none ]]; then
+  warn "Virtual machine detected ($VIRT): adding software graphics. Games will be slow here."
+  PKGS+=(vulkan-swrast)
+fi
 sudo pacman -S --needed --noconfirm "${PKGS[@]}"
 
 # ---------- 3. services ----------
