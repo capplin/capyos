@@ -24,7 +24,7 @@ die() { printf '\n\033[1;31mERROR: %s\033[0m\n' "$*" >&2; exit 1; }
 
 [[ $EUID -eq 0 ]] || die "Run as root:  sudo bash $0"
 command -v pacman >/dev/null || die "This must run on Arch Linux (pacman not found)."
-for f in install.sh capyos-setup.sh archinstall-config.json; do
+for f in install.sh capyos-setup.sh; do
   [[ -f "$HERE/capyos/$f" ]] || die "Missing capyos/$f next to this script."
 done
 
@@ -60,7 +60,7 @@ MOTD
 
 say "Adding the Capy OS installer files"
 mkdir -p "$PROFILE/airootfs/root/capyos" "$PROFILE/airootfs/usr/local/bin"
-cp "$HERE"/capyos/* "$PROFILE/airootfs/root/capyos/"
+cp "$HERE"/capyos/install.sh "$HERE"/capyos/capyos-setup.sh "$PROFILE/airootfs/root/capyos/"
 
 cat > "$PROFILE/airootfs/usr/local/bin/capyos-install" <<'CMD'
 #!/usr/bin/env bash
@@ -75,12 +75,7 @@ cat >> "$PROFILE/airootfs/root/.zlogin" <<'ZLOGIN'
 if [[ "$(tty)" == /dev/tty1 && ! -e /tmp/.capyos-autostarted ]]; then
   touch /tmp/.capyos-autostarted
   clear
-  printf '\n   \e[1;33mWelcome to Capy OS\e[0m\n\n'
-  printf '   Press Enter to install Capy OS.\n'
-  printf '   Press Ctrl+C for a normal Arch shell instead.\n\n'
-  if read -r; then
-    bash /root/capyos/install.sh || printf '\nInstaller stopped. Run  capyos-install  to try again.\n'
-  fi
+  bash /root/capyos/install.sh || true
 fi
 ZLOGIN
 
