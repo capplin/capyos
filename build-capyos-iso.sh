@@ -48,6 +48,9 @@ sed -i \
 find "$PROFILE/efiboot" "$PROFILE/syslinux" "$PROFILE/grub" -type f 2>/dev/null \
   -exec sed -i 's/Arch Linux install medium/Capy OS installer/g' {} + || true
 
+# extra tools the installer uses (kexec starts the installed system directly)
+echo "kexec-tools" >> "$PROFILE/packages.x86_64"
+
 echo "capyos-live" > "$PROFILE/airootfs/etc/hostname"
 cat > "$PROFILE/airootfs/etc/motd" <<'MOTD'
 
