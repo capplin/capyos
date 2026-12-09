@@ -1,0 +1,14 @@
+{
+  "archinstall-language": "English",
+  "bootloader": "Grub",
+  "kernels": ["linux"],
+  "hostname": "capyos",
+  "locale_config": { "kb_layout": "us", "sys_enc": "UTF-8", "sys_lang": "en_US" },
+  "timezone": "America/Halifax",
+  "ntp": true,
+  "swap": true,
+  "network_config": { "type": "nm" },
+  "audio_config": { "audio": "pipewire" },
+  "profile_config": { "profile": { "main": "Minimal", "details": [], "custom_settings": {} }, "gfx_driver": null, "greeter": null },
+  "packages": ["git", "nano", "sudo"]
+}
