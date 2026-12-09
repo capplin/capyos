@@ -23,6 +23,23 @@ say(){ printf '\n%s==> %s%s\n' "$G" "$*" "$N"; }
 warn(){ printf '%s[!] %s%s\n' "$Y" "$*" "$N"; }
 die(){ printf '\n%s[x] %s%s\n' "$R" "$*" "$N"; printf 'Type  capyos-install  to try again.\n'; exit 1; }
 
+# Start the installed Capy OS directly from here (kexec), so a USB/ISO left
+# plugged in can't send the PC back to this installer.
+boot_installed(){
+  local part="$1" uuid
+  uuid=$(blkid -s UUID -o value "$part")
+  mkdir -p /tmp/capyroot
+  mount -o subvol=@,ro "$part" /tmp/capyroot 2>/dev/null || return 1
+  [[ -f /tmp/capyroot/boot/vmlinuz-linux ]] || { umount /tmp/capyroot; return 1; }
+  kexec -l /tmp/capyroot/boot/vmlinuz-linux \
+    --initrd=/tmp/capyroot/boot/initramfs-linux.img \
+    --append="root=UUID=$uuid rw rootflags=subvol=@ quiet splash loglevel=3" || { umount /tmp/capyroot; return 1; }
+  umount /tmp/capyroot
+  printf '\n   Starting Capy OS...\n'
+  sync
+  kexec -e
+}
+
 [[ $EUID -eq 0 ]] || die "Run this as root (the ISO logs in as root)."
 [[ -d /run/archiso ]] || die "Run this from the Capy OS ISO / USB."
 [[ -f "$HERE/capyos-setup.sh" ]] || die "capyos-setup.sh is missing next to this script."
@@ -56,8 +73,17 @@ SIZE=$(lsblk -dno SIZE "$DISK" | tr -d ' ')
 MODEL=$(lsblk -dno MODEL "$DISK" | sed 's/ *$//')
 [[ $(lsblk -dnbo SIZE "$DISK") -ge 20000000000 ]] || die "$DISK is smaller than 20 GB. Capy OS needs more space."
 
-ALREADY=""
-lsblk -no LABEL "$DISK" 2>/dev/null | grep -qx capyos && ALREADY=1
+# Capy OS already installed? Start it instead of reinstalling.
+EXISTING=$(lsblk -pnlo NAME,LABEL "$DISK" | awk '$2=="capyos"{print $1; exit}')
+if [[ -n $EXISTING ]]; then
+  printf '\n   %sCapy OS is already installed on %s.%s\n\n' "$B" "$DISK" "$N"
+  printf '   Starting it in 10 seconds...\n'
+  printf '   Press %sR%s to erase it and reinstall instead.\n\n' "$B" "$N"
+  key=""; read -rsn1 -t 10 key || true
+  if [[ ${key,,} != r ]]; then
+    boot_installed "$EXISTING" || die "Couldn't start it from here. Remove the USB / ISO and restart."
+  fi
+fi
 
 cat <<WARN
 
@@ -67,9 +93,6 @@ cat <<WARN
 
    ${R}${B}Everything on this drive will be erased.${N}
 WARN
-if [[ -n $ALREADY ]]; then
-  printf '\n   %sCapy OS is already installed on it.%s To just use it, remove the\n   USB / ISO and restart instead.\n' "$Y" "$N"
-fi
 printf '\n   Press %sEnter%s to erase it and install Capy OS.\n   Press %sCtrl+C%s to cancel.\n\n' "$B" "$N" "$B" "$N"
 read -r
 
@@ -174,20 +197,13 @@ cat <<DONE
 
 ${G}${B}Arch Linux is installed.${N}
 
-   On the next start Capy OS finishes setting itself up (10-20 minutes,
+   Capy OS now starts and finishes setting itself up (10-20 minutes,
    keep the internet connected), then restarts into the console.
-
-   ${B}Remove the USB stick now.${N}  (In VirtualBox: Devices -> Optical Drives
-   -> Remove disk, if it's still there.)
+   You can remove the USB stick any time now.
 
 DONE
-for i in 15 14 13 12 11 10 9 8 7 6 5 4 3 2 1; do
-  printf '\r   Restarting in %2s seconds (Ctrl+C to stay here)... ' "$i"; sleep 1
+for i in 10 9 8 7 6 5 4 3 2 1; do
+  printf '\r   Starting in %2s seconds (Ctrl+C to stay here)... ' "$i"; sleep 1
 done
 echo
-# Eject the ISO (virtual machines) so the next start uses the new install,
-# then restart right away (nothing else needs reading from the ISO).
-sync
-for cd in /dev/sr*; do [[ -b $cd ]] && eject "$cd" 2>/dev/null || true; done
-echo 1 > /proc/sys/kernel/sysrq
-echo b > /proc/sysrq-trigger
+boot_installed "$PART2" || { warn "Remove the USB / ISO, then restart."; sleep 10; reboot; }
