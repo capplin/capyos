@@ -302,6 +302,94 @@ echo "Done. If something broke, restart and pick an earlier snapshot in the boot
 UPD
 sudo chmod 755 /usr/local/bin/capy-update
 
+# Secure Boot helper: run  capy-secureboot  any time to turn Secure Boot on
+sudo tee /usr/local/bin/capy-secureboot >/dev/null <<'SBEOF'
+#!/usr/bin/env bash
+# ==============================================================
+#  capy-secureboot: run Capy OS with Secure Boot ON.
+#
+#  Capy OS is installed with Secure Boot off (like CachyOS). This
+#  creates Capy OS's own Secure Boot keys, adds them to the PC
+#  (next to Microsoft's, so Windows and graphics cards keep
+#  working), signs the boot files, and re-signs them after every
+#  kernel update automatically.
+#
+#  One manual step: the PC's firmware must be in "Setup Mode".
+# ==============================================================
+set -euo pipefail
+G=$'\e[32m'; Y=$'\e[33m'; R=$'\e[31m'; B=$'\e[1m'; N=$'\e[0m'
+say(){ printf '\n%s==> %s%s\n' "$G" "$*" "$N"; }
+warn(){ printf '%s[!] %s%s\n' "$Y" "$*" "$N"; }
+die(){ printf '\n%s[x] %s%s\n' "$R" "$*" "$N"; exit 1; }
+
+[[ -d /sys/firmware/efi ]] || die "This PC starts in BIOS mode, which has no Secure Boot. (The 2017 iMac has none either.)"
+command -v sbctl >/dev/null || { say "Installing sbctl"; sudo pacman -S --needed --noconfirm sbctl; }
+
+STATUS=$(sudo sbctl status 2>/dev/null || true)
+if grep -qi 'Secure Boot:.*Enabled' <<<"$STATUS" && sudo sbctl verify 2>/dev/null | grep -q '✓'; then
+  printf '\n%sSecure Boot is already on and Capy OS is signed. Nothing to do.%s\n\n' "$G" "$N"
+  exit 0
+fi
+
+if ! grep -qi 'Setup Mode:.*Enabled' <<<"$STATUS"; then
+  cat <<STEP
+
+${B}One step in the PC's settings first: put Secure Boot in "Setup Mode".${N}
+
+  1. Restart into the PC's settings (UEFI / BIOS).
+  2. Find ${B}Secure Boot${N} (often under Boot or Security).
+  3. Set Secure Boot Mode to ${B}Custom${N}, open ${B}Key Management${N}, and choose
+     ${B}"Delete all Secure Boot Variables"${N} or ${B}"Reset to Setup Mode"${N}.
+     (Names differ by brand. Leave Secure Boot itself OFF for now.)
+  4. Save, start Capy OS again, and run  ${B}capy-secureboot${N}  once more.
+
+STEP
+  read -rp "Restart into the PC's settings now? [y/N] " yn
+  [[ ${yn,,} == y* ]] && sudo systemctl reboot --firmware-setup
+  exit 0
+fi
+
+say "Re-installing the boot loader in Secure Boot mode"
+GRUB_MODS="tpm part_gpt part_msdos btrfs fat ext2 normal linux boot echo test search search_fs_uuid search_label configfile gzio all_video gfxterm font png loadenv"
+sudo grub-install --target=x86_64-efi --efi-directory=/efi --bootloader-id=CapyOS \
+  --modules="$GRUB_MODS" --disable-shim-lock >/dev/null
+sudo grub-install --target=x86_64-efi --efi-directory=/efi --removable \
+  --modules="$GRUB_MODS" --disable-shim-lock >/dev/null
+sudo grub-mkconfig -o /boot/grub/grub.cfg >/dev/null 2>&1
+
+say "Creating Capy OS Secure Boot keys"
+sudo sbctl status 2>/dev/null | grep -qi 'Installed:.*sbctl is installed' || sudo sbctl create-keys
+
+say "Adding the keys to the PC (Microsoft's stay too)"
+sudo sbctl enroll-keys --microsoft
+
+say "Signing the boot files (they stay signed after updates)"
+for f in /efi/EFI/CapyOS/grubx64.efi /efi/EFI/BOOT/BOOTX64.EFI /boot/vmlinuz-linux; do
+  [[ -f $f ]] && sudo sbctl sign -s "$f"
+done
+# anything else sbctl finds unsigned on the boot partition
+sudo sbctl verify 2>/dev/null | awk '/✗/ {print $2}' | while read -r f; do
+  [[ -f $f ]] && sudo sbctl sign -s "$f" || true
+done
+
+cat <<DONE
+
+${G}${B}Capy OS is ready for Secure Boot.${N}
+
+  1. Restart into the PC's settings.
+  2. Turn ${B}Secure Boot ON${N} (mode: Custom / User keys), save, and start.
+  Capy OS starts with Secure Boot on. Kernel updates are re-signed by themselves.
+
+  If it ever says "Secure Boot Violation": turn Secure Boot off, start Capy OS,
+  run  capy-secureboot  again, then turn it back on.
+
+DONE
+read -rp "Restart into the PC's settings now? [y/N] " yn
+[[ ${yn,,} == y* ]] && sudo systemctl reboot --firmware-setup
+exit 0
+SBEOF
+sudo chmod 755 /usr/local/bin/capy-secureboot
+
 # ---------- 8. boot screen ----------
 step "Installing the Capy OS boot screen"
 THEME=/usr/share/plymouth/themes/capyos
@@ -424,6 +512,7 @@ ${c_ok}Capy OS ${CAPY_VERSION} is installed.${c_off}
   - Undo a bad update:   restart, press Esc while booting, pick a snapshot.
   - Pair controllers the first time:   bluetoothctl  ->  scan on, pair, trust, connect
   - In Vesktop's settings, turn off "Check for updates".
+  - Secure Boot (other PCs; the 2017 iMac has none):   capy-secureboot
   - Epic games: open Heroic from your Steam library, sign in to Epic, and
     installed games are added to the console automatically.
 
