@@ -55,7 +55,8 @@ cat <<INFO
    Bootloader:  ${BOOTLOADER}
 
    This installs: graphics drivers, Broadcom Wi-Fi, Bluetooth + controller
-   support, audio, Steam, gamescope, Firefox, Spotify and Vesktop, the
+   support, audio, Steam, gamescope, Firefox, Spotify, Vesktop and Heroic
+   (Epic / GOG / Amazon games), the
    Capy OS boot screen, and makes the console log in and start by itself.
    Nothing on this system will ever update by itself.
 
@@ -94,6 +95,8 @@ PKGS=(
   noto-fonts noto-fonts-emoji ttf-liberation
   # boot screen
   plymouth
+  # adds the Capy apps to Steam's library
+  python
 )
 # virtual machines have no real graphics card: add software Vulkan for gamescope
 VIRT=$(systemd-detect-virt 2>/dev/null) || true
@@ -123,11 +126,136 @@ if ! pacman -Qq joycond-git >/dev/null 2>&1 && ! pacman -Qq joycond >/dev/null 2
 fi
 
 # ---------- 5. apps: only Firefox, Spotify, Vesktop ----------
-step "Installing Firefox, Spotify and Vesktop (Flatpak, manual updates only)"
+step "Installing Firefox, Spotify, Vesktop and Heroic (Flatpak, manual updates only)"
 sudo flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-sudo flatpak install -y --noninteractive flathub org.mozilla.firefox com.spotify.Client dev.vencord.Vesktop
+sudo flatpak install -y --noninteractive flathub org.mozilla.firefox com.spotify.Client dev.vencord.Vesktop com.heroicgameslauncher.hgl
 # Make sure nothing updates Flatpaks in the background
 sudo systemctl disable --now flatpak-system-update.timer 2>/dev/null || true
+
+# Show the Capy apps in the console (Steam's library) as non-Steam shortcuts
+sudo tee /usr/local/bin/capy-steam-shortcuts >/dev/null <<'PYEOF'
+#!/usr/bin/env python3
+"""Capy OS: make sure the Capy apps show up in Steam's library.
+
+Adds Heroic (Epic/GOG/Amazon games), Firefox, Spotify and Vesktop as
+non-Steam shortcuts for every Steam account on this PC. Keeps any
+shortcuts that are already there. Run it while Steam is closed
+(capy-session runs it just before starting Steam).
+"""
+import glob
+import os
+import struct
+import zlib
+
+APPS = [
+    ("Heroic Games Launcher", "com.heroicgameslauncher.hgl"),
+    ("Firefox", "org.mozilla.firefox"),
+    ("Spotify", "com.spotify.Client"),
+    ("Vesktop", "dev.vencord.Vesktop"),
+]
+EXE = '"/usr/bin/flatpak"'
+
+
+# ---------- Steam's binary VDF format ----------
+def parse(data, i=0):
+    """Return (dict, next_index). Keys keep their order."""
+    out = {}
+    while True:
+        t = data[i]
+        i += 1
+        if t == 0x08:
+            return out, i
+        end = data.index(b"\x00", i)
+        key = data[i:end].decode("utf-8", "replace")
+        i = end + 1
+        if t == 0x00:
+            out[key], i = parse(data, i)
+        elif t == 0x01:
+            end = data.index(b"\x00", i)
+            out[key] = data[i:end].decode("utf-8", "replace")
+            i = end + 1
+        elif t == 0x02:
+            out[key] = struct.unpack("<i", data[i:i + 4])[0]
+            i += 4
+        else:
+            raise ValueError("unknown VDF type %d" % t)
+
+
+def dump(d):
+    b = b""
+    for k, v in d.items():
+        kb = k.encode() + b"\x00"
+        if isinstance(v, dict):
+            b += b"\x00" + kb + dump(v)
+        elif isinstance(v, int):
+            b += b"\x02" + kb + struct.pack("<i", v)
+        else:
+            b += b"\x01" + kb + str(v).encode() + b"\x00"
+    return b + b"\x08"
+
+
+def shortcut(name, flatpak_id):
+    appid = (zlib.crc32((EXE + name).encode()) | 0x80000000) - (1 << 32)
+    return {
+        "appid": appid,
+        "AppName": name,
+        "Exe": EXE,
+        "StartDir": '"/usr/bin/"',
+        "icon": "",
+        "ShortcutPath": "",
+        "LaunchOptions": "run " + flatpak_id,
+        "IsHidden": 0,
+        "AllowDesktopConfig": 1,
+        "AllowOverlay": 1,
+        "OpenVR": 0,
+        "Devkit": 0,
+        "DevkitGameID": "",
+        "DevkitOverrideAppID": 0,
+        "LastPlayTime": 0,
+        "FlatpakAppID": flatpak_id,
+        "tags": {},
+    }
+
+
+def update(path):
+    shortcuts = {}
+    if os.path.exists(path):
+        with open(path, "rb") as f:
+            data = f.read()
+        try:
+            top, _ = parse(data, 0)
+            shortcuts = top.get("shortcuts", {})
+        except (ValueError, IndexError, struct.error):
+            return  # unreadable file: leave it alone rather than lose anything
+    have = {s.get("AppName", s.get("appname", "")) for s in shortcuts.values()}
+    entries = list(shortcuts.values())
+    added = False
+    for name, fid in APPS:
+        if name not in have and os.path.isdir("/var/lib/flatpak/app/" + fid):
+            entries.append(shortcut(name, fid))
+            added = True
+    if not added:
+        return
+    out = {"shortcuts": {str(i): e for i, e in enumerate(entries)}}
+    tmp = path + ".capy-tmp"
+    with open(tmp, "wb") as f:
+        f.write(dump(out))
+    os.replace(tmp, path)
+    print("Capy OS: added apps to Steam for", path)
+
+
+def main():
+    home = os.path.expanduser("~")
+    for cfg in glob.glob(home + "/.local/share/Steam/userdata/*/config"):
+        if os.path.basename(os.path.dirname(cfg)) == "0":
+            continue
+        update(os.path.join(cfg, "shortcuts.vdf"))
+
+
+if __name__ == "__main__":
+    main()
+PYEOF
+sudo chmod 755 /usr/local/bin/capy-steam-shortcuts
 
 # ---------- 6. no auto-updates, no tray, no pop-ups ----------
 step "Making sure nothing updates or pops up by itself"
@@ -247,6 +375,8 @@ sudo tee /usr/local/bin/capy-session >/dev/null <<'SES'
 source /etc/capyos/session.conf
 export STEAM_GAMESCOPE_HAS_TEARING_SUPPORT=1
 while true; do
+  # put Heroic, Firefox, Spotify and Vesktop in Steam's library (Steam is closed here)
+  /usr/local/bin/capy-steam-shortcuts || true
   gamescope -e -f -W "$CAPY_WIDTH" -H "$CAPY_HEIGHT" -r "$CAPY_REFRESH" -- $CAPY_LAUNCHER
   # If the launcher closes or crashes, start it again after a moment.
   sleep 2
@@ -294,6 +424,8 @@ ${c_ok}Capy OS ${CAPY_VERSION} is installed.${c_off}
   - Undo a bad update:   restart, press Esc while booting, pick a snapshot.
   - Pair controllers the first time:   bluetoothctl  ->  scan on, pair, trust, connect
   - In Vesktop's settings, turn off "Check for updates".
+  - Epic games: open Heroic from your Steam library, sign in to Epic, and
+    installed games are added to the console automatically.
 
   Setup log: $LOG
 DONE
