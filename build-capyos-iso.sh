@@ -48,6 +48,13 @@ sed -i \
 find "$PROFILE/efiboot" "$PROFILE/syslinux" "$PROFILE/grub" -type f 2>/dev/null \
   -exec sed -i 's/Arch Linux install medium/Capy OS installer/g' {} + || true
 
+# Quiet boot: no scrolling Arch boot text
+QUIET="quiet loglevel=3 systemd.show_status=false rd.udev.log_level=3 vt.global_cursor_default=0"
+for f in "$PROFILE"/syslinux/*.cfg "$PROFILE"/efiboot/loader/entries/*.conf "$PROFILE"/grub/*.cfg; do
+  [[ -f $f ]] || continue
+  sed -i -E "s/(archisosearchuuid=%ARCHISO_UUID%)/\1 $QUIET/" "$f"
+done
+
 # Graphical installer: a full-screen kiosk (cage + Firefox) showing the Capy installer
 cat >> "$PROFILE/packages.x86_64" <<'PKG'
 cage
@@ -97,6 +104,30 @@ mkdir -p "$PROFILE/airootfs/root/capyos" "$PROFILE/airootfs/usr/local/bin"
 cp "$HERE"/capyos/install.sh "$HERE"/capyos/capyos-setup.sh "$PROFILE/airootfs/root/capyos/"
 cp -r "$HERE"/capyos/installer "$PROFILE/airootfs/root/capyos/"
 
+cat > "$PROFILE/airootfs/usr/local/bin/capyos-gui" <<'GUI'
+#!/usr/bin/env bash
+# Start the Capy graphical installer full screen. Returns non-zero if it couldn't.
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/0}"
+mkdir -p "$XDG_RUNTIME_DIR"; chmod 700 "$XDG_RUNTIME_DIR"
+export MOZ_ENABLE_WAYLAND=1 WLR_NO_HARDWARE_CURSORS=1 MOZ_WEBRENDER=0
+pgrep -f capyos/installer/server.py >/dev/null || \
+  python3 /root/capyos/installer/server.py >/tmp/capyos-installer-server.log 2>&1 &
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  curl -fs http://127.0.0.1:7777/ >/dev/null 2>&1 && break; sleep 0.5
+done
+rm -rf /tmp/capy-ff; mkdir -p /tmp/capy-ff
+run(){ local t0; t0=$(date +%s)
+  cage -s -- firefox --kiosk --no-remote --profile /tmp/capy-ff http://127.0.0.1:7777 >>/tmp/capyos-cage.log 2>&1
+  # ran for a while = it worked (closed on purpose); quick exit = it failed to start
+  (( $(date +%s) - t0 > 20 ))
+}
+echo "== try 1: normal graphics" >/tmp/capyos-cage.log
+run && exit 0
+echo "== try 2: software graphics" >>/tmp/capyos-cage.log
+WLR_RENDERER=pixman LIBGL_ALWAYS_SOFTWARE=1 run && exit 0
+exit 1
+GUI
+
 cat > "$PROFILE/airootfs/usr/local/bin/capyos-install" <<'CMD'
 #!/usr/bin/env bash
 exec bash /root/capyos/install.sh "$@"
@@ -111,11 +142,15 @@ if [[ "$(tty)" == /dev/tty1 && ! -e /tmp/.capyos-autostarted ]]; then
   touch /tmp/.capyos-autostarted
   clear
   # Capy graphical installer first; the text installer is the fallback
-  if command -v cage >/dev/null && [[ ! -e /tmp/capyos-text-installer ]]; then
-    python3 /root/capyos/installer/server.py >/tmp/capyos-installer-server.log 2>&1 &
-    sleep 1
-    mkdir -p /tmp/capy-ff
-    MOZ_ENABLE_WAYLAND=1 cage -s -- firefox --kiosk --profile /tmp/capy-ff http://127.0.0.1:7777 >/tmp/capyos-cage.log 2>&1
+  if [[ ! -e /tmp/capyos-text-installer ]] && ! capyos-gui; then
+    clear
+    printf '\n   \e[1;33mCapy OS\e[0m\n\n'
+    printf '   The graphical installer could not start on this screen.\n'
+    printf '   (VirtualBox: Settings -> Display -> Graphics Controller: VMSVGA, 128 MB.)\n\n'
+    printf '   What went wrong:\n'
+    grep -iE 'error|fail|cannot|unable|no such' /tmp/capyos-cage.log | tail -6 | sed 's/^/     /'
+    printf '\n   Using the simple installer instead. Press Enter.\n'
+    read -r
   fi
   clear
   bash /root/capyos/install.sh || true
@@ -127,6 +162,7 @@ sed -i '/^file_permissions=(/a\
   ["/root/capyos/install.sh"]="0:0:755"\
   ["/root/capyos/capyos-setup.sh"]="0:0:755"\
   ["/usr/local/bin/capyos-install"]="0:0:755"\
+  ["/usr/local/bin/capyos-gui"]="0:0:755"\
   ["/root/capyos/installer/server.py"]="0:0:755"' "$PROFILE/profiledef.sh"
 
 say "Building the ISO (this takes 10-30 minutes and needs ~10 GB free)"
