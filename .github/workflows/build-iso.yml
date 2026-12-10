@@ -31,6 +31,8 @@ jobs:
           else
             echo "tag=build-$(date +%Y.%m.%d)-${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
           fi
+          TAG=$(grep '^tag=' "$GITHUB_OUTPUT" | tail -1 | cut -d= -f2)
+          mv out/capyos-*.iso "out/capyos-${TAG}.iso"
           (cd out && sha256sum capyos-*.iso > SHA256SUMS.txt)
 
       - name: Publish to Releases
