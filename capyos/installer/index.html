@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Install Capy OS</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#0e1014;--panel:#171a21;--panel2:#1f232c;--line:#2a2f3a;--ink:#f3f5f9;--mute:#98a1b1;--accent:#4c8dff;--ok:#38c97a;--warn:#ffb547;--bad:#ff5d5d;--capy:#e8792b}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:radial-gradient(1200px 700px at 50% -10%,#1a2030 0%,var(--bg) 60%);color:var(--ink);font:16px/1.5 "Noto Sans","Inter",system-ui,sans-serif;overflow:hidden;user-select:none;cursor:default}
+.t{font-weight:700;letter-spacing:-.02em}
+header{display:flex;align-items:center;gap:12px;padding:18px 4vw;border-bottom:1px solid var(--line)}
+header svg{width:34px;height:34px}
+header .name{font-size:20px}
+header .step{margin-left:auto;color:var(--mute);font-size:14px}
+main{height:calc(100% - 71px - 52px);display:grid;place-items:center;padding:4vh 4vw}
+footer{height:52px;display:flex;align-items:center;gap:22px;padding:0 4vw;border-top:1px solid var(--line);color:var(--mute);font-size:13px}
+footer b{display:inline-grid;place-items:center;min-width:24px;height:24px;padding:0 7px;margin-right:6px;border-radius:999px;background:var(--panel2);color:var(--ink);font-size:12px}
+footer .v{margin-left:auto}
+.screen{display:none;width:min(760px,100%);text-align:center;animation:in .45s cubic-bezier(.2,.8,.2,1) both}
+.screen.on{display:block}
+@keyframes in{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.big{width:128px;height:128px;margin:0 auto 18px;animation:pop .9s cubic-bezier(.2,.8,.2,1.2) both}
+@keyframes pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
+h1{font-size:44px;margin-bottom:8px}
+h2{font-size:32px;margin-bottom:8px}
+p.sub{color:var(--mute);font-size:18px;max-width:560px;margin:0 auto 30px}
+.btns{display:flex;gap:14px;justify-content:center;flex-wrap:wrap}
+button{font:inherit;font-weight:600;font-size:17px;border:0;border-radius:14px;padding:15px 30px;background:var(--panel2);color:var(--ink);cursor:pointer;outline:none;transition:transform .12s,box-shadow .12s,background .12s}
+button.primary{background:var(--accent);color:#fff}
+button.danger{background:var(--bad);color:#fff}
+button:focus{box-shadow:0 0 0 3px var(--bg),0 0 0 6px var(--accent);transform:scale(1.04)}
+button.danger:focus{box-shadow:0 0 0 3px var(--bg),0 0 0 6px var(--bad)}
+button:disabled{opacity:.4}
+.drive{display:flex;align-items:center;gap:18px;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:20px 24px;margin:0 auto 18px;max-width:560px}
+.drive svg{width:46px;height:46px;flex:none}
+.drive .dn{font-size:19px;font-weight:600}
+.drive .dm{color:var(--mute);font-size:14px}
+.warnbox{display:flex;gap:12px;align-items:flex-start;text-align:left;max-width:560px;margin:0 auto 28px;padding:14px 18px;border-radius:14px;background:color-mix(in srgb,var(--bad) 14%,transparent);border:1px solid color-mix(in srgb,var(--bad) 45%,transparent);color:#ffd3d3;font-size:15px}
+.warnbox.info{background:color-mix(in srgb,var(--warn) 12%,transparent);border-color:color-mix(in srgb,var(--warn) 45%,transparent);color:#ffe7c2}
+.bar{height:12px;border-radius:99px;background:var(--panel2);overflow:hidden;max-width:560px;margin:26px auto 12px}
+.bar i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,var(--capy),#f3a65a);transition:width .6s ease}
+.pct{font-size:15px;color:var(--mute)}
+.steps{list-style:none;max-width:420px;margin:28px auto 0;text-align:left}
+.steps li{display:flex;align-items:center;gap:12px;padding:7px 0;color:var(--mute);font-size:16px}
+.steps li .dot{width:22px;height:22px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;flex:none;font-size:12px}
+.steps li.now{color:var(--ink)}
+.steps li.now .dot{border-color:var(--capy);border-top-color:transparent;animation:spin .9s linear infinite}
+.steps li.done{color:var(--ink)}
+.steps li.done .dot{background:var(--ok);border-color:var(--ok);color:#0e1014}
+@keyframes spin{to{transform:rotate(360deg)}}
+.check{width:110px;height:110px;margin:0 auto 18px;border-radius:50%;background:var(--ok);display:grid;place-items:center;animation:pop .7s cubic-bezier(.2,.8,.2,1.3) both}
+.check svg{width:58px;height:58px}
+.err{font-family:ui-monospace,monospace;font-size:12px;color:var(--mute);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;max-width:640px;margin:0 auto 24px;text-align:left;max-height:150px;overflow:auto;white-space:pre-wrap;user-select:text}
+.spinner{width:42px;height:42px;margin:20px auto;border-radius:50%;border:4px solid var(--panel2);border-top-color:var(--capy);animation:spin .9s linear infinite}
+.tip{margin-top:26px;color:var(--mute);font-size:14px;min-height:21px;transition:opacity .4s}
+</style>
+</head>
+<body>
+<header>
+  <svg viewBox="0 0 40 40" aria-hidden="true"><rect x="4" y="8" width="32" height="27" rx="12" fill="#b07a43"/><circle cx="11" cy="9" r="4" fill="#8a5a2e"/><circle cx="29" cy="9" r="4" fill="#8a5a2e"/><rect x="14" y="22" width="12" height="9" rx="4.5" fill="#8a5a2e"/><circle cx="14" cy="18" r="2" fill="#1b1410"/><circle cx="26" cy="18" r="2" fill="#1b1410"/><circle cx="18" cy="25" r="1.2" fill="#1b1410"/><circle cx="22" cy="25" r="1.2" fill="#1b1410"/></svg>
+  <span class="name t">Capy OS</span>
+  <span class="step" id="stepLabel">Installer</span>
+</header>
+
+<main>
+  <!-- loading -->
+  <section class="screen on" id="s-load">
+    <div class="spinner"></div>
+    <p class="sub" id="loadText">Getting things ready…</p>
+  </section>
+
+  <!-- welcome -->
+  <section class="screen" id="s-welcome">
+    <svg class="big" viewBox="0 0 40 40" aria-hidden="true"><rect x="4" y="8" width="32" height="27" rx="12" fill="#b07a43"/><circle cx="11" cy="9" r="4" fill="#8a5a2e"/><circle cx="29" cy="9" r="4" fill="#8a5a2e"/><rect x="14" y="22" width="12" height="9" rx="4.5" fill="#8a5a2e"/><circle cx="14" cy="18" r="2" fill="#1b1410"/><circle cx="26" cy="18" r="2" fill="#1b1410"/><circle cx="18" cy="25" r="1.2" fill="#1b1410"/><circle cx="22" cy="25" r="1.2" fill="#1b1410"/></svg>
+    <h1 class="t">Welcome to Capy OS</h1>
+    <p class="sub">Your games, your apps and your controllers, on one console. Installing takes about 15 minutes.</p>
+    <div class="btns">
+      <button class="primary" id="bInstall">Install Capy OS</button>
+      <button id="bOff1">Turn off</button>
+    </div>
+  </section>
+
+  <!-- already installed -->
+  <section class="screen" id="s-existing">
+    <svg class="big" viewBox="0 0 40 40" aria-hidden="true"><rect x="4" y="8" width="32" height="27" rx="12" fill="#b07a43"/><circle cx="11" cy="9" r="4" fill="#8a5a2e"/><circle cx="29" cy="9" r="4" fill="#8a5a2e"/><rect x="14" y="22" width="12" height="9" rx="4.5" fill="#8a5a2e"/><circle cx="14" cy="18" r="2" fill="#1b1410"/><circle cx="26" cy="18" r="2" fill="#1b1410"/><circle cx="18" cy="25" r="1.2" fill="#1b1410"/><circle cx="22" cy="25" r="1.2" fill="#1b1410"/></svg>
+    <h2 class="t">Capy OS is already installed</h2>
+    <p class="sub">To use it, turn off, remove the USB stick (in VirtualBox: Settings → Storage → remove the disc), then turn it on again.</p>
+    <div class="btns">
+      <button class="primary" id="bOff2">Turn off</button>
+      <button id="bReinstall">Reinstall</button>
+    </div>
+  </section>
+
+  <!-- drive -->
+  <section class="screen" id="s-drive">
+    <h2 class="t">Where should Capy OS go?</h2>
+    <p class="sub">Capy OS uses the whole drive.</p>
+    <div class="drive">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#98a1b1" stroke-width="1.6"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="16.5" cy="15" r="1.2" fill="#38c97a" stroke="none"/><path d="M6 9h8"/></svg>
+      <div><div class="dn" id="dName">Drive</div><div class="dm" id="dMeta"></div></div>
+    </div>
+    <div class="warnbox"><span>⚠</span><span><b>Everything on this drive will be erased.</b> Photos, files and any other system on it will be gone.</span></div>
+    <div class="btns">
+      <button class="danger" id="bErase">Erase and install</button>
+      <button id="bBack">Back</button>
+    </div>
+  </section>
+
+  <!-- no internet -->
+  <section class="screen" id="s-offline">
+    <h2 class="t">Connect to the internet</h2>
+    <p class="sub">Capy OS downloads the newest pieces while it installs. Plug in an Ethernet cable, then try again.</p>
+    <div class="btns">
+      <button class="primary" id="bRetry">Try again</button>
+      <button id="bOff3">Turn off</button>
+    </div>
+  </section>
+
+  <!-- installing -->
+  <section class="screen" id="s-install">
+    <h2 class="t">Installing Capy OS</h2>
+    <p class="sub" style="margin-bottom:0">Keep the internet connected. You can put the kettle on.</p>
+    <div class="bar"><i id="bar"></i></div>
+    <div class="pct" id="pct">0%</div>
+    <ul class="steps" id="steps"></ul>
+    <div class="tip" id="tip"></div>
+  </section>
+
+  <!-- done -->
+  <section class="screen" id="s-done">
+    <div class="check"><svg viewBox="0 0 24 24" fill="none" stroke="#0e1014" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+    <h2 class="t">Capy OS is installed</h2>
+    <p class="sub">Turn off, <b>remove the USB stick</b>, then turn it on. Capy OS finishes setting itself up the first time (10–20 minutes) and opens the console.</p>
+    <div class="btns"><button class="primary" id="bOff4">Turn off</button></div>
+  </section>
+
+  <!-- error -->
+  <section class="screen" id="s-error">
+    <h2 class="t">Something went wrong</h2>
+    <p class="sub" id="errMsg">The install stopped.</p>
+    <div class="err" id="errLog"></div>
+    <div class="btns">
+      <button class="primary" id="bTryAgain">Try again</button>
+      <button id="bShell">Text installer</button>
+      <button id="bOff5">Turn off</button>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span><b>A</b>Select</span><span><b>B</b>Back</span><span><b>↑↓←→</b>Move</span>
+  <span class="v">Capy OS 0.1</span>
+</footer>
+
+<script>
+const $=id=>document.getElementById(id);
+const api=(p,o)=>fetch('/api/'+p,o).then(r=>r.json());
+let screen='s-load', drive=null, poll=null;
+
+const STEPS=[[2,'Checking the internet'],[5,'Preparing the drive'],[10,'Downloading Capy OS'],[85,'Setting up the system'],[92,'Installing the boot loader'],[97,'Adding Capy OS']];
+const TIPS=['Hold the PS / Home button for 3 seconds to save a clip of the last 30 seconds.',
+ 'Press the PS / Home button anytime to open the quick menu.',
+ 'Heroic in your library brings your Epic and GOG games to the console.',
+ 'Capy OS never updates by itself. You choose when.',
+ 'Pair a controller once and it connects by itself from then on.'];
+
+function show(id,label){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===id));
+  screen=id; if(label) $('stepLabel').textContent=label;
+  const f=document.querySelector('#'+id+' button:not(:disabled)'); if(f) setTimeout(()=>f.focus(),60);
+}
+
+async function start(){
+  show('s-load','Installer'); $('loadText').textContent='Getting things ready…';
+  try{ drive=await api('detect'); }catch(e){ drive={error:'The installer service did not answer.'}; }
+  if(drive.error){ fail(drive.error,''); return; }
+  if(!drive.online){ show('s-offline','No internet'); return; }
+  $('dName').textContent=drive.model+' · '+drive.size;
+  $('dMeta').textContent=drive.disk+(drive.uefi?' · UEFI':' · BIOS');
+  show(drive.existing?'s-existing':'s-welcome', drive.existing?'Installed':'Welcome');
+}
+
+async function install(){
+  show('s-install','Installing');
+  $('steps').innerHTML=STEPS.map(s=>`<li data-p="${s[0]}"><span class="dot"></span>${s[1]}</li>`).join('');
+  let ti=0; $('tip').textContent=TIPS[0];
+  const tipT=setInterval(()=>{ti=(ti+1)%TIPS.length;$('tip').style.opacity=0;setTimeout(()=>{$('tip').textContent=TIPS[ti];$('tip').style.opacity=1},400)},9000);
+  const r=await api('install',{method:'POST'});
+  if(r.error){ clearInterval(tipT); fail(r.error,''); return; }
+  poll=setInterval(async()=>{
+    let s; try{ s=await api('status'); }catch(e){ return; }
+    const p=Math.max(0,Math.min(100,Math.round(s.pct||0)));
+    $('bar').style.width=p+'%'; $('pct').textContent=p+'% · '+(s.step||'');
+    document.querySelectorAll('#steps li').forEach((li,i)=>{
+      const a=+li.dataset.p, b=i+1<STEPS.length?STEPS[i+1][0]:100;
+      li.className = p>=b ? 'done' : (p>=a ? 'now' : '');
+      li.querySelector('.dot').textContent = p>=b ? '✓' : '';
+    });
+    if(s.state==='done'){ clearInterval(poll); clearInterval(tipT); show('s-done','Done'); }
+    if(s.state==='error'){ clearInterval(poll); clearInterval(tipT); fail(s.error||'The install stopped.', s.log||''); }
+  },1000);
+}
+
+function fail(msg,log){ $('errMsg').textContent=msg; $('errLog').textContent=log||''; $('errLog').style.display=log?'block':'none'; show('s-error','Error'); }
+const off=()=>api('poweroff',{method:'POST'}).catch(()=>{});
+
+$('bInstall').onclick=()=>show('s-drive','Drive');
+$('bReinstall').onclick=()=>show('s-drive','Drive');
+$('bBack').onclick=()=>show(drive&&drive.existing?'s-existing':'s-welcome','Welcome');
+$('bErase').onclick=install;
+$('bRetry').onclick=start; $('bTryAgain').onclick=start;
+$('bShell').onclick=()=>api('textinstaller',{method:'POST'}).catch(()=>{});
+['bOff1','bOff2','bOff3','bOff4','bOff5'].forEach(id=>$(id).onclick=off);
+
+/* ---- keyboard + controller navigation ---- */
+function move(dx,dy){
+  const bs=[...document.querySelectorAll('.screen.on button:not(:disabled)')]; if(!bs.length) return;
+  const cur=document.activeElement; if(!bs.includes(cur)){ bs[0].focus(); return; }
+  const c=cur.getBoundingClientRect(), cx=c.x+c.width/2, cy=c.y+c.height/2; let best=null,bd=1e9;
+  for(const b of bs){ if(b===cur) continue; const r=b.getBoundingClientRect(), x=r.x+r.width/2-cx, y=r.y+r.height/2-cy;
+    if((dx&&Math.sign(x)!==dx)||(dy&&Math.sign(y)!==dy)) continue; const d=Math.abs(x)+Math.abs(y)*(dx?3:1)+Math.abs(x)*(dy?3:0); if(d<bd){bd=d;best=b;} }
+  if(best) best.focus();
+}
+function back(){ if(screen==='s-drive') $('bBack').click(); }
+document.addEventListener('keydown',e=>{
+  const k={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+  if(k){ e.preventDefault(); move(...k); }
+  if(e.key==='Escape'||e.key==='Backspace'){ e.preventDefault(); back(); }
+});
+const prev={};
+function pad(){
+  for(const g of navigator.getGamepads?navigator.getGamepads():[]){ if(!g) continue;
+    const pr=i=>g.buttons[i]&&g.buttons[i].pressed, ax=g.axes||[];
+    const st={a:pr(0),b:pr(1),u:pr(12)||ax[1]<-.6,d:pr(13)||ax[1]>.6,l:pr(14)||ax[0]<-.6,r:pr(15)||ax[0]>.6};
+    const p=prev[g.index]||{};
+    if(st.a&&!p.a&&document.activeElement.tagName==='BUTTON') document.activeElement.click();
+    if(st.b&&!p.b) back();
+    if(st.u&&!p.u) move(0,-1); if(st.d&&!p.d) move(0,1); if(st.l&&!p.l) move(-1,0); if(st.r&&!p.r) move(1,0);
+    prev[g.index]=st;
+  }
+  requestAnimationFrame(pad);
+}
+requestAnimationFrame(pad);
+start();
+</script>
+</body>
+</html>
