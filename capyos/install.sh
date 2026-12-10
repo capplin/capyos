@@ -18,25 +18,41 @@ HOSTNAME_="capyos"
 DEFAULT_TZ="America/Halifax"
 MNT=/mnt
 
+# Modes:  (none) text installer   --detect  print drive info as JSON and exit
+#         --auto  no questions; used by the Capy graphical installer
+MODE="${1:-}"
+AUTO=0; [[ $MODE == --auto ]] && AUTO=1
+progress(){ [[ $AUTO == 1 ]] && echo "@@PROGRESS $1 $2"; return 0; }
+
 G=$'\e[32m'; Y=$'\e[33m'; R=$'\e[31m'; B=$'\e[1m'; N=$'\e[0m'
 say(){ printf '\n%s==> %s%s\n' "$G" "$*" "$N"; }
 warn(){ printf '%s[!] %s%s\n' "$Y" "$*" "$N"; }
-die(){ printf '\n%s[x] %s%s\n' "$R" "$*" "$N"; printf 'Type  capyos-install  to try again.\n'; exit 1; }
+die(){
+  [[ -n $MODE ]] && echo "@@ERROR $*"
+  printf '\n%s[x] %s%s\n' "$R" "$*" "$N"; printf 'Type  capyos-install  to try again.\n'; exit 1
+}
 
 [[ $EUID -eq 0 ]] || die "Run this as root (the ISO logs in as root)."
 [[ -d /run/archiso ]] || die "Run this from the Capy OS ISO / USB."
 [[ -f "$HERE/capyos-setup.sh" ]] || die "capyos-setup.sh is missing next to this script."
 
-clear
-printf '\n   %sCapy OS installer%s\n   -----------------\n\n' "$B" "$N"
+if [[ -z $MODE ]]; then
+  clear
+  printf '\n   %sCapy OS installer%s\n   -----------------\n\n' "$B" "$N"
+fi
 
 # ---------- internet ----------
-say "Checking the internet"
+[[ $MODE == --detect ]] || say "Checking the internet"
+progress 2 "Checking the internet"
 for _ in $(seq 1 20); do
   ping -c1 -W2 archlinux.org >/dev/null 2>&1 && break
   sleep 1
 done
-if ! ping -c1 -W3 archlinux.org >/dev/null 2>&1; then
+ONLINE=1
+ping -c1 -W3 archlinux.org >/dev/null 2>&1 || ONLINE=0
+if [[ $ONLINE == 0 && -n $MODE ]]; then
+  [[ $MODE == --auto ]] && die "No internet. Plug in an Ethernet cable and try again."
+elif [[ $ONLINE == 0 ]]; then
   warn "No internet. Plug in an Ethernet cable (easiest), then press Enter."
   warn "For Wi-Fi instead, press Ctrl+C and run:  iwctl  ->  station wlan0 connect YOUR-NETWORK"
   read -r
@@ -58,7 +74,13 @@ MODEL=$(lsblk -dno MODEL "$DISK" | sed 's/ *$//')
 
 # Capy OS already installed? Don't reinstall by accident.
 EXISTING=$(lsblk -pnlo NAME,LABEL "$DISK" | awk '$2=="capyos"{print $1; exit}')
-if [[ -n $EXISTING ]]; then
+if [[ $MODE == --detect ]]; then
+  printf '{"disk":"%s","size":"%s","model":"%s","existing":%s,"online":%s,"uefi":%s}\n' \
+    "$DISK" "$SIZE" "${MODEL:-Drive}" "$([[ -n $EXISTING ]] && echo true || echo false)" \
+    "$([[ $ONLINE == 1 ]] && echo true || echo false)" "$([[ -d /sys/firmware/efi ]] && echo true || echo false)"
+  exit 0
+fi
+if [[ -n $EXISTING && $AUTO == 0 ]]; then
   printf '\n   %sCapy OS is already installed on %s.%s\n\n' "$B" "$DISK" "$N"
   printf '   To use it: remove the USB / ISO, then turn the PC on again.\n'
   printf '   (VirtualBox: Settings -> Storage -> remove the disc.)\n\n'
@@ -67,7 +89,7 @@ if [[ -n $EXISTING ]]; then
   if [[ ${key,,} != r ]]; then poweroff; exit 0; fi
 fi
 
-cat <<WARN
+[[ $AUTO == 1 ]] || cat <<WARN
 
    Capy OS will be installed on:
 
@@ -76,10 +98,11 @@ cat <<WARN
    ${R}${B}Everything on this drive will be erased.${N}
 WARN
 printf '\n   Press %sEnter%s to erase it and install Capy OS.\n   Press %sCtrl+C%s to cancel.\n\n' "$B" "$N" "$B" "$N"
-read -r
+[[ $AUTO == 1 ]] || read -r
 
 # ---------- partition ----------
 say "Preparing ${DISK}"
+progress 5 "Preparing the drive"
 umount -R "$MNT" 2>/dev/null || true
 swapoff -a 2>/dev/null || true
 wipefs -af "$DISK" >/dev/null
@@ -97,6 +120,7 @@ P=""; [[ $DISK =~ [0-9]$ ]] && P="p"
 PART1="${DISK}${P}1"; PART2="${DISK}${P}2"
 
 say "Formatting"
+progress 8 "Formatting"
 [[ $UEFI == 1 ]] && mkfs.fat -F32 -n EFI "$PART1" >/dev/null
 mkfs.btrfs -f -L capyos "$PART2" >/dev/null
 mount "$PART2" "$MNT"
@@ -112,6 +136,7 @@ if [[ $UEFI == 1 ]]; then mkdir -p "$MNT/efi"; mount "$PART1" "$MNT/efi"; fi
 
 # ---------- install Arch ----------
 say "Installing Arch Linux (5-15 minutes)"
+progress 10 "Downloading Capy OS"
 pacman -Sy --noconfirm archlinux-keyring >/dev/null 2>&1 || true
 UCODE=amd-ucode; grep -q GenuineIntel /proc/cpuinfo && UCODE=intel-ucode
 PKGS=(base linux linux-firmware "$UCODE" btrfs-progs grub networkmanager sudo nano git curl)
@@ -121,6 +146,7 @@ genfstab -U "$MNT" >> "$MNT/etc/fstab"
 
 # ---------- configure ----------
 say "Setting up the system"
+progress 85 "Setting up the system"
 TZ_=$(curl -fsS --max-time 5 https://ipapi.co/timezone 2>/dev/null || true)
 [[ -n $TZ_ && -f /usr/share/zoneinfo/$TZ_ ]] || TZ_=$DEFAULT_TZ
 arch-chroot "$MNT" /bin/bash -e <<CHROOT
@@ -141,6 +167,7 @@ chmod 440 /etc/sudoers.d/capyos
 CHROOT
 
 say "Installing the boot loader"
+progress 92 "Installing the boot loader"
 if [[ $UEFI == 1 ]]; then
   arch-chroot "$MNT" grub-install --target=x86_64-efi --efi-directory=/efi --bootloader-id=CapyOS >/dev/null \
     || warn "Couldn't add a boot entry; using the fallback location instead."
@@ -153,6 +180,7 @@ arch-chroot "$MNT" grub-mkconfig -o /boot/grub/grub.cfg >/dev/null 2>&1
 
 # ---------- Capy OS finishes on first start ----------
 say "Adding Capy OS"
+progress 97 "Adding Capy OS"
 HOMEDIR="$MNT/home/$CAPY_USER"
 install -m 755 "$HERE/capyos-setup.sh" "$HOMEDIR/capyos-setup.sh"
 cat > "$HOMEDIR/.bash_profile" <<'PRO'
@@ -175,6 +203,8 @@ sync
 umount -R "$MNT"
 
 # ---------- done ----------
+progress 100 "Done"
+if [[ $AUTO == 1 ]]; then echo "@@DONE"; exit 0; fi
 cat <<DONE
 
 ${G}${B}Arch Linux is installed.${N}
